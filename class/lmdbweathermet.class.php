@@ -3,7 +3,7 @@
 
 interface LmdbWeatherProvider
 {
-	/** @return array{publishedAt:int,hours:array<int,array<string,float|int|bool|null>>} */
+	/** @return array{publishedAt:?int,hours:array<int,array<string,float|int|bool|null>>} */
 	public function fetch(int $latE4, int $lonE4, int $now): array;
 }
 

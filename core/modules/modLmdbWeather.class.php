@@ -39,13 +39,20 @@ class modLmdbWeather extends DolibarrModules
 			'class'=>'/lmdbweather/class/lmdbweather.class.php', 'objectname'=>'LmdbWeather',
 			'method'=>'refresh', 'parameters'=>'', 'comment'=>'LmdbWeatherRefreshNote',
 			'frequency'=>12, 'unitfrequency'=>3600, 'status'=>0, 'priority'=>50,
-			'test'=>'isModEnabled("lmdbweather") && getDolGlobalInt("LMDBWEATHER_METNO")',
+			'test'=>'isModEnabled("lmdbweather") && (getDolGlobalInt("LMDBWEATHER_OPENMETEO") || getDolGlobalInt("LMDBWEATHER_METNO"))',
 		]];
 	}
 
 	public function init($options = '')
 	{
 		if ($this->_load_tables('/lmdbweather/sql/') < 0) return -1;
+		global $conf;
+		// Native registration skips existing jobs. Preserve schedules and custom conditions.
+		$legacy = 'isModEnabled("lmdbweather") && getDolGlobalInt("LMDBWEATHER_METNO")';
+		$sql = "UPDATE ".MAIN_DB_PREFIX."cronjob SET test='".$this->db->escape($this->cronjobs[0]['test'])."'"
+			." WHERE entity=".(int) $conf->entity." AND module_name='lmdbweather' AND label='LmdbWeatherRefresh'"
+			." AND test='".$this->db->escape($legacy)."'";
+		if (!$this->db->query($sql)) return -1;
 		return $this->_init([], $options);
 	}
 

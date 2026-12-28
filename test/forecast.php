@@ -12,7 +12,8 @@ function dol_syslog(string $message, int $level): void {}
 function isModEnabled(string $module): bool { return true; }
 function getDolGlobalString(string $key): string { return ''; }
 function getDolGlobalInt(string $key, int $default = 0): int {
-	global $enabled;
+	global $enabled, $open;
+	if ($key === 'LMDBWEATHER_OPENMETEO') return (int) ($open ?? false);
 	return $key === 'LMDBWEATHER_METNO' ? (int) $enabled : $default;
 }
 class User {
@@ -101,4 +102,50 @@ foreach (['stale','provider','invalid'] as $failure) {
 	$now += 10800;
 	check($get()['reason'] === $failure && $get()['hours'] === [], 'failure '.$failure);
 }
+$open = true;
+$enabled = true;
+$provider = new Fixture();
+$primary = new class implements LmdbWeatherProvider {
+	public int $calls = 0;
+	public string $failure = '';
+	public function fetch(int $latE4, int $lonE4, int $now): array {
+		$this->calls++;
+		if ($this->failure) throw new RuntimeException($this->failure);
+		$base = $now - $now % 3600;
+		return LmdbWeatherOpenMeteo::normalize(json_encode([
+			'utc_offset_seconds'=>0,
+			'hourly_units'=>['time'=>'unixtime','temperature_2m'=>'°C','relative_humidity_2m'=>'%','wind_speed_10m'=>'km/h',
+				'precipitation'=>'mm','wind_gusts_10m'=>'km/h','weather_code'=>'wmo code'],
+			'hourly'=>['time'=>[$base,$base+3600,$base+7200],'temperature_2m'=>[0,12,15],'wind_speed_10m'=>[10,12,15],
+				'relative_humidity_2m'=>[101,88,79],'precipitation'=>[11,0,2],'weather_code'=>[0,95,1],'wind_gusts_10m'=>[20,55,null]],
+		], JSON_THROW_ON_ERROR), $now);
+	}
+};
+$service = new LmdbWeather(new DoliDB(), $provider, $primary);
+$readPoint = fn() => $service->getForecast($user, 45, 0, dol_now(), dol_now()+7200);
+$f = $readPoint();
+check($f['source'] === LmdbWeatherOpenMeteo::SOURCE && $f['publishedAt'] === null && $f['status'] === 'partial', 'primary');
+[$a,$b] = $f['hours'];
+check($a['temperatureC'] === 0 && $a['windKmh'] === 10 && $a['gustKmh'] === 55 && $a['precipitationMm'] === 0 && $a['thunder'] === true, 'preceding hour');
+check($a['humidityPercent'] === null && $b['probabilityPercent'] === null && $b['gustKmh'] === null && $b['thunder'] === null, 'missing measurements');
+check($readPoint() === $f && $primary->calls === 1 && !$provider->calls, 'no fallback on usable partial result');
+$open = false;
+check($readPoint()['source'] === 'MET Norway' && $provider->calls === 1, 'source disabled');
+$open = true;
+check($readPoint() === $f && $primary->calls === 1, 'reuse source');
+foreach (['quota','invalid','empty','coverage','provider','stale'] as $failure) {
+	$now += 10800;
+	$primary->failure = $failure;
+	$f = $readPoint();
+	check($f['source'] === 'MET Norway' && $f['fallbackReason'] === $failure && $f['hours'] && $readPoint() === $f, 'fallback '.$failure);
+}
+$enabled = false;
+check($readPoint()['reason'] === 'stale' && !$readPoint()['hours'], 'disabled backup');
+$enabled = true;
+$now += 10800;
+$provider->failure = 'quota';
+check($readPoint()['status'] === 'unknown' && $readPoint()['reason'] === 'quota', 'both fail');
+$primary->failure = '';
+$now += 10800;
+check($readPoint()['source'] === LmdbWeatherOpenMeteo::SOURCE && $readPoint()['hours'], 'primary recovered');
 echo "Forecast tests passed\n";

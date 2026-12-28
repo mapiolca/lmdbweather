@@ -24,11 +24,11 @@ $durations = [];
 foreach ([3,4,5,6] as $hours) $durations[$hours] = $hours.' '.$langs->trans('Hours');
 $switch = GETPOST('action', 'aZ09', 1);
 if (empty($conf->use_javascript_ajax) && $_SERVER['REQUEST_METHOD'] === 'GET'
-	&& in_array($switch, ['set_LMDBWEATHER_METNO', 'del_LMDBWEATHER_METNO'], true)) {
+	&& in_array($switch, ['set_LMDBWEATHER_METNO', 'del_LMDBWEATHER_METNO','set_LMDBWEATHER_OPENMETEO','del_LMDBWEATHER_OPENMETEO'], true)) {
 	$token = GETPOST('token', 'alpha', 1);
 	if (!is_string($token) || $token === '' || !hash_equals((string) currentToken(), $token)) accessforbidden();
-	$value = $switch === 'set_LMDBWEATHER_METNO' ? '1' : '0';
-	if (dolibarr_set_const($db, 'LMDBWEATHER_METNO', $value, 'chaine', 0, '', $entity) <= 0) setEventMessages($langs->trans('Error'), null, 'errors');
+	$value = str_starts_with($switch, 'set_') ? '1' : '0';
+	if (dolibarr_set_const($db, substr($switch, 4), $value, 'chaine', 0, '', $entity) <= 0) setEventMessages($langs->trans('Error'), null, 'errors');
 	header('Location: '.$url);
 	exit;
 }
@@ -46,6 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		$result = (new LmdbWeather($db))->getForecast($user, 48.8584, 2.2945, $now, $now + 21600);
 		$count = count($result['hours']);
 		$message = $langs->trans('WeatherTestResult', $count, $langs->transnoentities('WeatherReason'.($result['reason'] ?: 'ok')));
+		if ($result['source'] !== '') $message .= ' · '.dol_escape_htmltag($result['source']);
+		if ($result['fallbackReason'] !== '') $message .= ' · '.$langs->trans('WeatherBackupReason', $langs->transnoentities('WeatherReason'.$result['fallbackReason']));
 		setEventMessages($message, null, $count ? 'mesgs' : 'errors');
 	} else {
 		accessforbidden();
@@ -61,7 +63,8 @@ print dol_get_fiche_head($head, $tab, $langs->trans('LmdbWeather'), -1, $module-
 if ($tab === 'settings') {
 	print '<div class="div-table-responsive-no-min"><table class="noborder centpercent">';
 	print '<tr class="liste_titre"><th>'.$langs->trans('Parameters').'</th><th>'.$langs->trans('Value').'</th></tr>';
-	print '<tr class="oddeven"><td class="titlefield">MET Norway</td><td>'.ajax_constantonoff('LMDBWEATHER_METNO', [], $entity, 0, 0, 1, 2, 0, 1).'</td></tr>';
+	print '<tr class="oddeven"><td class="titlefield">'.LmdbWeatherOpenMeteo::SOURCE.'<br><span class="opacitymedium">'.$langs->trans('WeatherPrivate').' <a href="https://open-meteo.com/en/terms">'.$langs->trans('WeatherTerms').'</a></span></td><td>'.ajax_constantonoff('LMDBWEATHER_OPENMETEO', [], $entity, 0, 0, 1, 2, 0, 1).'</td></tr>';
+	print '<tr class="oddeven"><td class="titlefield">MET Norway · '.$langs->trans('WeatherBackup').'</td><td>'.ajax_constantonoff('LMDBWEATHER_METNO', [], $entity, 0, 0, 1, 2, 0, 1).'</td></tr>';
 	print '<tr class="oddeven"><td>'.$langs->trans('WeatherCache').'</td><td class="valuefield">';
 	print '<form method="POST" action="'.$url.'"><input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="save">';
 	print Form::selectarray('duration', $durations, getDolGlobalInt('LMDBWEATHER_CACHE_HOURS', 3));
@@ -97,7 +100,7 @@ if ($tab === 'settings') {
 	print '<tr class="liste_titre"><th>'.$langs->trans('Label').'</th><th>'.$langs->trans('Status').'</th><th>'.$langs->trans('Reason').'</th></tr>';
 	foreach ($features as $key=>$enabled) {
 		$note = $key === 'Scheduler' ? ($enabled ? 'WeatherSchedulerNote' : 'WeatherCronOff')
-			: ($enabled ? 'WeatherReady' : (getDolGlobalInt('LMDBWEATHER_METNO') === 1 ? 'WeatherForecastNote' : 'WeatherReasondisabled'));
+			: ($enabled ? 'WeatherReady' : ((getDolGlobalInt('LMDBWEATHER_METNO') === 1 || getDolGlobalInt('LMDBWEATHER_OPENMETEO') === 1) ? 'WeatherForecastNote' : 'WeatherReasondisabled'));
 		print '<tr class="oddeven"><td>'.$langs->trans('Weather'.$key).'</td><td>'.dolGetBadge($langs->trans($enabled ? 'Available' : 'Disabled'), '', $enabled ? 'success' : 'warning');
 		print '</td><td>'.$langs->trans($note).'</td></tr>';
 	}
@@ -121,7 +124,7 @@ if ($tab === 'settings') {
 	}
 	print '</table></div></div><div class="clearboth"></div>';
 }
-print '<p>'.$langs->trans('WeatherDisclosure').' <a href="https://api.met.no/">MET Norway</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>';
+print '<p>'.$langs->trans('WeatherDisclosure').' <a href="https://open-meteo.com/en/docs/meteofrance-api">Open-Meteo / Météo-France</a> · <a href="https://api.met.no/">MET Norway</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>';
 if ($tab === 'settings') {
 	print '<p>'.$langs->trans('WeatherSchedulerNote').'</p>';
 	if (!$features['Scheduler']) print '<div class="warning">'.$langs->trans('WeatherCronOff').'</div>';
