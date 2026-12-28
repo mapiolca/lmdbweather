@@ -148,4 +148,9 @@ check($readPoint()['status'] === 'unknown' && $readPoint()['reason'] === 'quota'
 $primary->failure = '';
 $now += 10800;
 check($readPoint()['source'] === LmdbWeatherOpenMeteo::SOURCE && $readPoint()['hours'], 'primary recovered');
+$user->read = false;
+check($readPoint()['reason'] === 'forbidden', 'interactive permission retained');
+check((bool) $service->getScheduledForecast(45,0,$now,$now+7200)['hours'], 'scheduler uses entity cache without interactive rights');
+$conf->entity = 0;
+check(!$service->getScheduledForecast(45,0,$now,$now+7200)['hours'], 'scheduler requires entity');
 echo "Forecast tests passed\n";

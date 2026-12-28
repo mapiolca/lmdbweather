@@ -38,6 +38,22 @@ final class LmdbWeather
 		if ($entity < 1 || (int) $user->id < 1 || $user->socid || !$user->hasRight('lmdbweather', 'forecast', 'read')) {
 			return self::unavailable('forbidden');
 		}
+		return $this->forecastInterval($entity,$latitude,$longitude,$from,$to,$granularity);
+	}
+
+	/** Internal native job entry only. Entity comes from the scheduler, never from request data.
+	 * @return Forecast */
+	public function getScheduledForecast(float $latitude, float $longitude, int $from, int $to): array
+	{
+		global $conf;
+		$entity = (int) ($conf->entity ?? 0);
+		if ($entity < 1 || !isModEnabled('cron')) return self::unavailable('disabled');
+		return $this->forecastInterval($entity,$latitude,$longitude,$from,$to,'hourly');
+	}
+
+	/** @return Forecast */
+	private function forecastInterval(int $entity, float $latitude, float $longitude, int $from, int $to, string $granularity): array
+	{
 		if (!self::capabilities()['Forecast']) return self::unavailable('disabled');
 		$now = dol_now();
 		if (!is_finite($latitude) || !is_finite($longitude) || abs($latitude)>90 || abs($longitude)>180

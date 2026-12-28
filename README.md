@@ -41,3 +41,5 @@ La table lmdbweather_cache réserve chaque point avant le chargement. Elle conse
 ## Contrôles
 
 Exécuter `php test/forecast.php` avec PDO SQLite et cURL. Le test hors réseau simule le contexte Dolibarr et adapte la syntaxe SQL à SQLite. Il couvre droits, entités, changement d’heure, unités, absence de données, déduplication, rafraîchissement et pannes. Vérifier séparément l’installation MySQL/MariaDB, les droits et la planification sur l’instance cible.
+
+Pour les travaux planifiés natifs uniquement, getScheduledForecast utilise le cache et les fournisseurs de l’entité du planificateur. Les pages et API doivent toujours appeler getForecast avec les droits de l’utilisateur.
