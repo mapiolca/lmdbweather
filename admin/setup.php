@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		$now = dol_now();
 		$result = (new LmdbWeather($db))->getForecast($user, 48.8584, 2.2945, $now, $now + 21600);
 		$count = count($result['hours']);
-		$message = $langs->trans('WeatherTestResult', $count, $langs->trans('WeatherReason'.($result['reason'] ?: 'ok')));
+		$message = $langs->trans('WeatherTestResult', $count, $langs->transnoentities('WeatherReason'.($result['reason'] ?: 'ok')));
 		setEventMessages($message, null, $count ? 'mesgs' : 'errors');
 	} else {
 		accessforbidden();
