@@ -56,41 +56,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 llxHeader('', $langs->trans('LmdbWeather'));
 $back = '<a href="'.DOL_URL_ROOT.'/admin/modules.php?search_keyword=lmdbweather">'.$langs->trans('BackToModuleList').'</a>';
-print load_fiche_titre($langs->trans('LmdbWeather'), $back, 'title_setup');
+print load_fiche_titre($langs->trans('LmdbWeather'), $back, $tab === 'about' ? 'info' : 'title_setup');
 print dol_get_fiche_head($head, $tab, $langs->trans('LmdbWeather'), -1, $module->picto);
-print '<table class="border centpercent">';
 if ($tab === 'settings') {
-	print '<tr><td class="titlefield">MET Norway</td><td>'.ajax_constantonoff('LMDBWEATHER_METNO', [], $entity, 0, 0, 1, 2, 0, 1).'</td></tr>';
-	print '<tr><td>'.$langs->trans('WeatherCache').'</td><td class="valuefield">';
+	print '<div class="div-table-responsive-no-min"><table class="noborder centpercent">';
+	print '<tr class="liste_titre"><th>'.$langs->trans('Parameters').'</th><th>'.$langs->trans('Value').'</th></tr>';
+	print '<tr class="oddeven"><td class="titlefield">MET Norway</td><td>'.ajax_constantonoff('LMDBWEATHER_METNO', [], $entity, 0, 0, 1, 2, 0, 1).'</td></tr>';
+	print '<tr class="oddeven"><td>'.$langs->trans('WeatherCache').'</td><td class="valuefield">';
 	print '<form method="POST" action="'.$url.'"><input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="save">';
 	print Form::selectarray('duration', $durations, getDolGlobalInt('LMDBWEATHER_CACHE_HOURS', 3));
 	print ' <input type="submit" class="button smallpaddingimp" value="'.$langs->trans('Save').'"></form></td></tr>';
+	print '</table></div>';
+	print load_fiche_titre($langs->trans('WeatherDiagnostic'), '', 'info');
+	print '<div class="div-table-responsive-no-min"><table class="noborder centpercent">';
+	print '<tr class="liste_titre"><th>'.$langs->trans('Label').'</th><th>'.$langs->trans('Value').'</th></tr>';
 	$resql = $db->query('SELECT COUNT(*) AS points, MAX(fetched_at) AS latest FROM '.MAIN_DB_PREFIX.'lmdbweather_cache WHERE entity='.$entity);
-	print '<tr><td>'.$langs->trans('WeatherPoints').'</td><td>';
+	print '<tr class="oddeven"><td>'.$langs->trans('WeatherPoints').'</td><td>';
 	if ($resql && ($stats = $db->fetch_object($resql))) {
 		print (int) $stats->points.' · '.($stats->latest ? dol_print_date((int) $stats->latest, 'dayhour') : $langs->trans('NoRecordFound'));
 	} else print $langs->trans('Error');
 	print '</td></tr>';
 	if ($features['Forecast'] && $read) {
-		print '<tr><td>'.$langs->trans('WeatherTest').'</td><td class="valuefield">';
+		print '<tr class="oddeven"><td>'.$langs->trans('WeatherTest').'</td><td class="valuefield">';
 		print '<form method="POST" action="'.$url.'"><input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="test">';
 		print '<input type="submit" class="button smallpaddingimp" value="'.$langs->trans('Test').'"></form></td></tr>';
 	}
+	print '</table></div>';
 } elseif ($tab === 'compatibility') {
-	print '<tr><td class="titlefield">PHP</td><td>'.dol_escape_htmltag(PHP_VERSION).' · '.$langs->trans('WeatherMinimum').' '.implode('.', $module->phpmin).'</td></tr>';
-	print '<tr><td>Dolibarr</td><td>'.dol_escape_htmltag(DOL_VERSION).' · '.$langs->trans('WeatherTarget', $module->need_dolibarr_version[0]).'</td></tr>';
+	print '<div class="div-table-responsive-no-min"><table class="liste centpercent">';
+	print '<tr class="liste_titre"><th>'.$langs->trans('Name').'</th><th>'.$langs->trans('Version').'</th><th>'.$langs->trans('WeatherMinimum').'</th><th>'.$langs->trans('Status').'</th></tr>';
+	foreach (['PHP'=>[PHP_VERSION, $module->phpmin], 'Dolibarr'=>[DOL_VERSION, $module->need_dolibarr_version]] as $name=>[$version, $minimum]) {
+		$ok = (int) $version >= (int) $minimum[0];
+		$outside = $name === 'Dolibarr' && (int) $version > 25;
+		print '<tr class="oddeven"><td>'.$name.'</td><td>'.dol_escape_htmltag($version).'</td><td>'.implode('.', $minimum).'</td>';
+		print '<td>'.dolGetBadge($langs->trans($outside ? 'WeatherOutside' : ($ok ? 'Available' : 'NotAvailable')), '', $outside ? 'warning' : ($ok ? 'success' : 'danger')).'</td></tr>';
+	}
+	print '</table></div><p class="opacitymedium">'.$langs->trans('WeatherTarget', $module->need_dolibarr_version[0]).'</p>';
+	print load_fiche_titre($langs->trans('WeatherFeatures'), '', 'generic');
+	print '<div class="div-table-responsive-no-min"><table class="liste centpercent">';
+	print '<tr class="liste_titre"><th>'.$langs->trans('Label').'</th><th>'.$langs->trans('Status').'</th><th>'.$langs->trans('Reason').'</th></tr>';
 	foreach ($features as $key=>$enabled) {
-		print '<tr><td>'.$langs->trans('Weather'.$key).'</td><td>'.dolGetBadge($langs->trans($enabled ? 'Enabled' : 'Disabled'), '', $enabled ? 'success' : 'warning');
-		print ' '.$langs->trans('Weather'.$key.'Note').'</td></tr>';
+		$note = $key === 'Scheduler' ? ($enabled ? 'WeatherSchedulerNote' : 'WeatherCronOff')
+			: ($enabled ? 'WeatherReady' : (getDolGlobalInt('LMDBWEATHER_METNO') === 1 ? 'WeatherForecastNote' : 'WeatherReasondisabled'));
+		print '<tr class="oddeven"><td>'.$langs->trans('Weather'.$key).'</td><td>'.dolGetBadge($langs->trans($enabled ? 'Available' : 'Disabled'), '', $enabled ? 'success' : 'warning');
+		print '</td><td>'.$langs->trans($note).'</td></tr>';
 	}
+	print '</table></div>';
 } else {
-	foreach (['Module'=>$langs->trans($module->name),'Version'=>$module->version,'Description'=>$langs->trans($module->description),
-		'Author'=>$module->editor_name,'WeatherLicense'=>$module->license,'WeatherCompatibility'=>$langs->trans('WeatherTarget', $module->need_dolibarr_version[0])] as $key=>$value) {
-		print '<tr><td class="titlefield">'.$langs->trans($key).'</td><td>'.dol_escape_htmltag($value).'</td></tr>';
+	print '<div class="fichecenter"><div class="fichehalfleft"><div class="div-table-responsive-no-min"><table class="noborder centpercent">';
+	print '<tr class="liste_titre"><th colspan="2">'.$langs->trans('WeatherGeneral').'</th></tr>';
+	foreach (['Module'=>$langs->transnoentities($module->name), 'Version'=>$module->version, 'Description'=>$langs->transnoentities($module->description),
+		'Author'=>$module->editor_name, 'WeatherLicense'=>$module->license, 'WeatherMinimum'=>'Dolibarr '.implode('.', $module->need_dolibarr_version).' / PHP '.implode('.', $module->phpmin),
+		'WeatherRequires'=>implode(', ', $module->depends) ?: $langs->transnoentities('None')] as $key=>$value) {
+		print '<tr class="oddeven"><td class="titlefield">'.$langs->trans($key).'</td><td>'.dol_escape_htmltag($value).'</td></tr>';
 	}
-	print '<tr><td>'.$langs->trans('WeatherSite').'</td><td><a href="'.dol_escape_htmltag($module->editor_url).'">'.dol_escape_htmltag($module->editor_name).'</a></td></tr>';
+	print '</table></div></div><div class="fichehalfright"><div class="div-table-responsive-no-min"><table class="noborder centpercent">';
+	print '<tr class="liste_titre"><th>'.$langs->trans('Resources').'</th></tr>';
+	foreach (['WeatherSite'=>$module->editor_url, 'WeatherDocs'=>dol_buildpath('/lmdbweather/README.md', 1), 'WeatherChanges'=>dol_buildpath('/lmdbweather/ChangeLog.md', 1)] as $key=>$link) {
+		print '<tr class="oddeven"><td><a href="'.dol_escape_htmltag($link).'">'.$langs->trans($key).'</a></td></tr>';
+	}
+	print '</table></div><br><table class="noborder centpercent"><tr class="liste_titre"><th>'.$langs->trans('WeatherFeatures').'</th></tr>';
+	foreach (['WeatherForecast','WeatherCacheFeature','LmdbWeatherRefresh'] as $label) {
+		print '<tr class="oddeven"><td>'.$langs->trans($label).'</td></tr>';
+	}
+	print '</table></div></div><div class="clearboth"></div>';
 }
-print '</table>';
 print '<p>'.$langs->trans('WeatherDisclosure').' <a href="https://api.met.no/">MET Norway</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>';
 if ($tab === 'settings') {
 	print '<p>'.$langs->trans('WeatherSchedulerNote').'</p>';
