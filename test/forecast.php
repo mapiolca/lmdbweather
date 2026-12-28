@@ -126,7 +126,7 @@ $readPoint = fn() => $service->getForecast($user, 45, 0, dol_now(), dol_now()+72
 $f = $readPoint();
 check($f['source'] === LmdbWeatherOpenMeteo::SOURCE && $f['publishedAt'] === null && $f['status'] === 'partial', 'primary');
 [$a,$b] = $f['hours'];
-check($a['temperatureC'] === 0 && $a['windKmh'] === 10 && $a['gustKmh'] === 55 && $a['precipitationMm'] === 0 && $a['thunder'] === true, 'preceding hour');
+check($a['weatherCode'] === 95 && $b['weatherCode'] === 1 && $a['temperatureC'] === 0 && $a['windKmh'] === 10 && $a['gustKmh'] === 55 && $a['precipitationMm'] === 0 && $a['thunder'] === true, 'preceding hour');
 check($a['humidityPercent'] === null && $b['probabilityPercent'] === null && $b['gustKmh'] === null && $b['thunder'] === null, 'missing measurements');
 check($readPoint() === $f && $primary->calls === 1 && !$provider->calls, 'no fallback on usable partial result');
 $open = false;

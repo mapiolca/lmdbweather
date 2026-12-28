@@ -53,7 +53,10 @@ final class LmdbWeatherOpenMeteo implements LmdbWeatherProvider
 				'thunder'=>in_array($code, [95.0,96.0,99.0], true) ? true : null,
 				'humidityPercent'=>$measure('relative_humidity_2m', $i, '%', 0, 100),
 			];
-			if (count(array_filter($hour, 'is_null')) < count($hour)) $hours[$time] = ['time'=>$time] + $hour;
+			if (count(array_filter($hour, 'is_null')) < count($hour)) {
+				if ($code !== null && floor($code) === $code) $hour['weatherCode'] = (int) $code;
+				$hours[$time] = ['time'=>$time] + $hour;
+			}
 		}
 		if (!$hours) throw new RuntimeException('empty');
 		if (!isset($hours[$now - $now % 3600])) throw new RuntimeException('coverage');
